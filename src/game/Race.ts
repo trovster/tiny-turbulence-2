@@ -98,7 +98,7 @@ export class Race {
       }
       const auto = i > 0 || this.auto || r.finish > 0, drive = auto ? r.driver.drive(dt, planes, this.hazards) : input
       if (r.finish) { drive.throttle *= 0.5; drive.boost = 0 }
-      this.draught(r.plane, planes, dt)
+      this.wash(r.plane, planes, dt)
       const before = r.plane.s
       r.plane.step(dt, drive, this.clock, this.hazards)
       this.count(r, before)
@@ -114,16 +114,15 @@ export class Race {
     r.laps.push(this.time - r.laps.reduce((a, b) => a + b, 0))
     if (r.laps.length >= this.laps) r.finish = this.time
   }
-  /** Right behind another plane there's less wind, and more boost. */
-  private draught(plane: Plane, planes: Plane[], dt: number) {
-    const { reach, fill } = PLANE.tow
-    let tow = 0
+  /** Right behind another plane the air is all churned up. A wing's width to either side, it's clean. */
+  private wash(plane: Plane, planes: Plane[], dt: number) {
+    const { reach } = PLANE.wash
+    let wash = 0
     for (const o of planes) {
       const gap = o === plane ? 0 : this.track.gap(plane.s, o.s)
-      if (gap > 6 && gap < reach && !plane.grounded && !o.grounded) tow = Math.max(tow, Math.min(1, (1 - gap / reach) * 1.7) * Math.max(0, 1 - Math.max(0, Math.abs(o.d - plane.d) - 2) / 4) * o.def.wake)
+      if (gap > 6 && gap < reach && !plane.grounded && !o.grounded) wash = Math.max(wash, Math.min(1, (1 - gap / reach) * 1.7) * Math.max(0, 1 - Math.max(0, Math.abs(o.d - plane.d) - 2) / 4) * o.def.wake)
     }
-    plane.tow += (tow - plane.tow) * Math.min(1, dt * 4)
-    plane.charge = Math.min(1, plane.charge + plane.tow * fill * dt)
+    plane.wash += (wash - plane.wash) * Math.min(1, dt * 4)
   }
   /** Each plane is a circle. They shove each other sideways, and one hops over the other. */
   private bump() {

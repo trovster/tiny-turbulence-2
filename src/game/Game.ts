@@ -80,6 +80,9 @@ export class Game {
     const { signal } = this.controller, sizer = new ResizeObserver(() => this.resize())
     sizer.observe(canvas); signal.addEventListener('abort', () => sizer.disconnect())
     addEventListener('blur', () => { if (this.mode === 'playing') this.pause() }, { signal })
+    // Tapping the picture sounds the horn.
+    canvas.addEventListener('pointerdown', e => { if (this.mode === 'playing') this.input.press('horn', 'tap' + e.pointerId) }, { signal })
+    for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const) canvas.addEventListener(type, e => this.input.release('horn', 'tap' + e.pointerId), { signal })
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.mode === 'playing') this.pause() }, { signal })
     // Sound needs a tap or key press first, which ?course= skips.
     const wake = () => { if (this.mode === 'playing') this.wake() }
@@ -179,9 +182,11 @@ export class Game {
     if (this.mode === 'playing') {
       this.announce(dt)
       const away = (p: { x: number; z: number }) => Math.hypot(p.x - plane.x, p.z - plane.z)
-      this.sound?.update({ speed: Math.min(1.25, plane.v / PLANE.top), throttle: plane.throttle, boost: plane.boosting, horn: this.input.isHeld('horn'), bank: Math.min(1, Math.abs(plane.roll)), wind: Math.min(1, 0.12 + plane.stray / 20), roar: Math.max(0, ...race.hazards.map(h => h.kind === 'tornado' ? 1 - away(h) / 130 : 0)), others: Math.max(0, ...race.racers.slice(1).map(r => 1 - away(r.plane) / 50)) })
+      const horn = this.input.consume('horn') || this.input.isHeld('horn') // even a tap that's over within a frame
+      if (horn) this.world!.flock.honk(plane)
+      this.sound?.update({ speed: Math.min(1.25, plane.v / PLANE.top), throttle: plane.throttle, boost: plane.boosting, horn, bank: Math.min(1, Math.abs(plane.roll)), wind: Math.min(1, 0.12 + plane.stray / 20 + plane.wash * 0.4), roar: Math.max(0, ...race.hazards.map(h => h.kind === 'tornado' ? 1 - away(h) / 130 : 0)), others: Math.max(0, ...race.racers.slice(1).map(r => 1 - away(r.plane) / 50)) })
       this.ui.update(race)
-      this.haptics.loop(plane.boosting ? FEEL.boost : plane.stray > 3 ? FEEL.wind : undefined)
+      this.haptics.loop(plane.boosting ? FEEL.boost : plane.stray > 3 || plane.wash > 0.5 ? FEEL.wind : undefined)
       if (player.finish && (this.ending += dt) > 2.2) this.finish()
     }
     if (this.mode === 'results' && this.home !== (this.home = race.racers.filter(r => r.finish).length)) this.ui.order(race)
@@ -204,7 +209,8 @@ export class Game {
     }
     if (race.time > 6.5) this.tip('sides', 'Red smoke on your left, blue on your right')
     if (race.time > 12) this.tip('close', 'Shave past the cones to fill your boost')
-    if (plane.tow > 0.8 && race.time > 9) this.tip('tow', 'Tucked in behind: more speed, and more boost')
+    if (plane.wash > 0.7 && race.time > 9) this.tip('wash', 'Turbulence! It’s slow right behind another plane. Pull out to pass')
+    if (race.time > 16 && this.world!.flock.sheep.some(s => Math.hypot(s.x - plane.x, s.z - plane.z) < 50)) this.tip('sheep', touch ? 'Sheep! Tap the ground to sound the horn' : 'Sheep! H sounds the horn')
     if (plane.charge >= 1 && !this.full) { this.sound?.play('full'); this.tip('boost', touch ? 'The boost is full. Use it!' : 'The boost is full. Hold B') }
     this.full = plane.charge >= 1
     if (plane.boosting && !this.boosting) this.sound?.play('whoosh')
@@ -232,7 +238,7 @@ export class Game {
     if (!struck && met?.kind !== 'geese') this.sound?.play('bump', hit)
     this.haptics.play(hit > 9 ? FEEL.crash : FEEL.knock); if (hit > 3) this.view.shake(hit * 0.05)
   }
-  /** Smoke in the plane's own colour on the boost, and white off its wing tips in a tight turn. */
+  /** Smoke in the plane's own colour on the boost, and white off its wing tips in a tight turn or rough air. */
   private trail({ plane: p, colour }: Racer, { pipes }: PlaneModel, dt: number) {
     if (p.grounded) { if (p.v > 6 && Math.random() < dt * 16) this.puffs.add(p.x - Math.sin(p.yaw) * 3, 0.3, p.z - Math.cos(p.yaw) * 3, 0xc9d8a0, 0.4, 0.7, Math.random() - 0.5, 1, Math.random() - 0.5); return }
     const f = [Math.sin(p.yaw), Math.cos(p.yaw)], put = (x: number, y: number, z: number, c: number, size: number, life: number) => { // x is to the left, before banking
@@ -240,7 +246,7 @@ export class Game {
       this.puffs.add(p.x + f[0] * back + f[1] * side, p.y + 1.4 + up, p.z + f[1] * back - f[0] * side, c, size, life, 0, 0.5, 0)
     }
     if (p.boosting && Math.random() < dt * 60) { const [x, y, z] = pipes[Math.floor(Math.random() * pipes.length)]; put(x, y, z - 4 - Math.random(), Math.random() < 0.72 ? colour : WHITE, 0.9 + Math.random() * 0.5, 1.3) }
-    if (Math.abs(p.roll) > 0.98 && Math.random() < dt * 34) put((Math.random() < 0.5 ? -1 : 1) * p.def.span * 0.96, 1.3, -1, WHITE, 0.17, 0.5)
+    if ((Math.abs(p.roll) > 0.98 || p.wash > 0.3) && Math.random() < dt * 34) put((Math.random() < 0.5 ? -1 : 1) * p.def.span * 0.96, 1.3, -1, WHITE, 0.17, 0.5)
   }
   private draw() { this.light.follow(this.view.focus, this.view.reach); this.renderer.render(this.scene, this.view.camera) }
   /** Lowers the resolution, a step at a time, if the device can't keep up. */

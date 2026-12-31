@@ -82,10 +82,11 @@ export function sails() {
   return b
 }
 /** A sheep, facing +z, with its feet on the ground. */
-export function sheep(b: Batch, x: number, z: number, ry: number) {
-  b.offset = { x, z, ry }
+export function sheep() {
+  const b = new Batch()
   for (const s of [-1, 1]) for (const e of [-1, 1]) b.box(DARK, 0.18, 0.6, 0.18, { x: s * 0.3, z: e * 0.46 })
   b.blob(0xffffff, 0.76, { y: 1.02, sz: 1.25, sy: 0.86 }, 0).box(DARK, 0.4, 0.48, 0.56, { y: 1.08, z: 1 }).blob(0xffffff, 0.3, { y: 1.6, z: 0.92 }, 0)
+  return b
 }
 /** Someone in a tabard, with an arm in the air. */
 export const person = (b: Batch, x: number, z: number, c: Colour) => b.cylinder(0x3a4254, 0.26, 0.8, { x, z }, 7).cylinder(c, 0.34, 0.8, { x, y: 0.75, z }, 7).blob(0xf0b48a, 0.27, { x, y: 1.85, z }).box(c, 0.16, 0.95, 0.16, { x: x + 0.45, y: 1.3, z, rz: -0.5 }).box(DARK, 0.5, 0.12, 0.5, { x, y: 2.06, z })

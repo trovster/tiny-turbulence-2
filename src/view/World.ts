@@ -9,6 +9,7 @@ import type { Point, Pose } from '../game/Space'
 import { Clouds, dispose, pool, Weather, words } from './Effects'
 import type { Mood } from './Light'
 import { hotAir, LEFT, Marks, RIGHT } from './Marks'
+import { Flock } from '../game/Sheep'
 import { barn, church, CREAM, DARK, field, GLASS, hedge, house, Kit, mill, RED, ribbon, sails, sheep, STEEL, tree, WHITE, WOOD, YELLOW } from './Scenery'
 import { Batch, flat, Grid, shade, snow, snowy } from './Shapes'
 
@@ -42,6 +43,8 @@ export class World {
   private pools: InstancedMesh[] = []
   private crowd?: InstancedMesh
   private people: (Pose & { a: number })[] = []
+  readonly flock: Flock
+  private sheep: InstancedMesh
 
   constructor(course: Course, hazards: readonly Hazard[]) {
     const { track } = this.course = course, { def } = track, { scene } = def, kit = this.kit = new Kit(scene.seed * 97 + 13), { rand } = kit, land = new Grid(110), over = new Batch(), wet = new Batch(), icy = def.light === 'snow'
@@ -59,6 +62,7 @@ export class World {
     }
 
     // Fields.
+    const graze: ConstructorParameters<typeof Flock>[0][number][] = []
     const cols = Math.ceil((WIDTH + MARGIN * 2) / FIELD), rows = Math.ceil((DEPTH + MARGIN * 2) / FIELD), seed = scene.seed
     const corner = (c: number, r: number): Point => ({ x: -MARGIN + c * FIELD + (noise(c * 1.7 + seed, r * 1.3) - 0.5) * 34, z: -MARGIN + r * FIELD + (noise(c * 1.1, r * 1.9 + seed) - 0.5) * 34 })
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
@@ -66,7 +70,7 @@ export class World {
       field(land, at, pick, (c * 5 + r * 3) % 2 === 0)
       const inside = mid.x > -200 && mid.z > -200 && mid.x < WIDTH + 200 && mid.z < DEPTH + 200, roomy = (p: Point) => clear(p, 2) && !rise(p.x, p.z)
       if (!inside) continue
-      if (!crop && k > 0.62 && !icy) { const b = kit.solid.at(mid.x, mid.z); for (let i = 0; i < 6; i++) { const x = mid.x + Math.sin(i * 2.4 + c) * (4 + i * 1.9), z = mid.z + Math.cos(i * 2.4 + r) * (3 + i * 1.7); if (roomy({ x, z })) sheep(b, x, z, i * 1.9 + c) } }
+      if (!crop && k > 0.62 && !icy) { const free = (p: Point) => within(p, at) && nearLine(p, [...at, at[0]]) > 2.4 && clear(p, 1) && !rise(p.x, p.z); for (let i = 0; i < 6; i++) graze.push({ x: mid.x + Math.sin(i * 2.4 + c) * (4 + i * 1.9), z: mid.z + Math.cos(i * 2.4 + r) * (3 + i * 1.7), yaw: i * 1.9 + c, mid, free }) }
       else if (crop && k < 0.3) for (let i = 0; i < 6; i++) { const x = mid.x + (i % 3 - 1) * 11, z = mid.z + (Math.floor(i / 3) - 0.5) * 13; if (roomy({ x, z })) kit.solid.put({ x, z }, i + c).cylinder(0xe0bb5c, 1.1, 1.8, { x: -0.9, y: 1.1, rz: -Math.PI / 2 }, 12).cylinder(0xc99f45, 0.6, 1.84, { x: -0.92, y: 1.1, rz: -Math.PI / 2 }, 9) }
       for (const [a, b] of [[at[0], at[1]], [at[0], at[3]]]) if (noise(a.x * 0.31, b.z * 0.27) > 0.34) { // hedges, with gaps for whatever is in the way
         const long = far(a, b), bits = 4, yaw = Math.atan2(b.x - a.x, b.z - a.z)
@@ -103,6 +107,9 @@ export class World {
     const sprout = (x: number, z: number) => { const y = rise(x, z), p = { x, z }; if (x < -270 || z < -270 || x > WIDTH + 270 || z > DEPTH + 270 || y > 26 || !clear(p, 2.6)) return; tree(kit, { x, z, y: Math.max(0, y - 0.7), yaw: rand() * 6, big: 0.8 + rand() * 0.75, look: icy || y > 9 ? 0 : Math.floor(rand() * 10) }); taken.push([x, z, 1.4]) }
     for (let i = 0; i < scene.woods * 100; i++) { const x = -230 + rand() * (WIDTH + 460), z = -230 + rand() * (DEPTH + 460), n = 9 + rand() * 17; for (let k = 0; k < n; k++) { const a = k * 2.4, r = Math.sqrt(k) * 5; sprout(x + Math.cos(a) * r + rand() * 3, z + Math.sin(a) * r + rand() * 3) } }
     for (let i = 0; i < 190; i++) sprout(-200 + rand() * (WIDTH + 400), -200 + rand() * (DEPTH + 400))
+
+    // Sheep go wherever there's still room.
+    this.flock = new Flock(graze); this.sheep = new InstancedMesh(sheep().geometry(), this.paint, Math.max(1, this.flock.sheep.length)); this.sheep.castShadow = true; this.sheep.frustumCulled = false; this.root.add(this.sheep)
 
     const lamps = this.field(land, start, rand, off)
     this.arrows()
@@ -192,6 +199,9 @@ export class World {
     this.marks.update(time, at); this.clouds.update(dt, this.wind); this.weather?.update(dt, this.wind, focus, reach)
     for (const g of this.sails) g.rotation.z += dt * (0.4 + Math.hypot(this.wind.x, this.wind.z) * 0.22)
     this.drifters.forEach((d, i) => { d.mesh.position.set(d.x + Math.sin(time * 0.13 + i) * 5, d.y + Math.sin(time * 0.4 + i * 2) * 1.4, d.z + Math.cos(time * 0.11 + i) * 5); d.mesh.rotation.y = i + time * 0.06 })
+    this.flock.step(dt); let n = 0
+    for (const s of this.flock.sheep) if (far(s, focus) < reach * 2) this.sheep.setMatrixAt(n++, m4.compose(p3.set(s.x, Math.abs(Math.sin(s.gone * 0.8)) * Math.min(1, s.v * 0.12), s.z), q.setFromAxisAngle(UP, s.yaw), one))
+    this.sheep.count = n; this.sheep.instanceMatrix.needsUpdate = true
     const { crowd, people } = this
     if (crowd && (crowd.visible = far(focus, people[0]) < 330)) { people.forEach((o, i) => crowd.setMatrixAt(i, m4.compose(p3.set(o.x, Math.max(0, Math.sin(time * 6 + o.a)) * 0.4, o.z), q.setFromAxisAngle(UP, o.yaw + Math.sin(time * 1.4 + o.a) * 0.2), one))); crowd.instanceMatrix.needsUpdate = true }
   }

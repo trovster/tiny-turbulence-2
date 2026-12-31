@@ -23,8 +23,8 @@ export const PLANE = {
   half: 3.7,
   /** More push and more speed. A full tank lasts `lasts` seconds. */
   boost: { push: 26, top: 1.24, lasts: 2.3 },
-  /** Close behind another plane, out of the wind: how far back it reaches (m), what it adds to the top speed, and what it puts in the tank (a second). */
-  tow: { reach: 46, top: 0.07, fill: 0.13 },
+  /** The rough air behind another plane: how far back it reaches (m), what it takes off the top speed, and how hard it rocks the wings (rad/s²). */
+  wash: { reach: 46, top: 0.1, rock: 14 },
   /** What the closest pass of a cone puts in the tank, and how close it has to be to count (m). */
   shave: { fill: 0.32, near: 16 },
   /** Outside the cones the wind is against you: the top speed there, how hard it blows you back (m/s), and how much for each metre further out. */
@@ -32,7 +32,7 @@ export const PLANE = {
 }
 const G = 13 // sets how far it banks for a turn
 export type Model = 'airmail' | 'twice' | 'noise' | 'seat'
-/** top, accel and corner are shares of the standard plane. mass: who gives way in a bump. agile: how quickly it banks. span: half its wings (m). wake: how good it is to fly behind. */
+/** top, accel and corner are shares of the standard plane. mass: who gives way in a bump. agile: how quickly it banks. span: half its wings (m). wake: how rough it is to fly behind. */
 export interface PlaneDef { id: Model; name: string; note: string; colour: number; number: number; top: number; accel: number; corner: number; mass: number; agile: number; span: number; wake: number }
 export const PLANES: PlaneDef[] = [
   { id: 'airmail', name: 'Airmail', note: 'No parcels this time. It feels very light', colour: 0xdf3b30, number: 1, top: 0.99, accel: 1.1, corner: 1.02, mass: 0.9, agile: 1, span: 5.3, wake: 1 },
@@ -67,8 +67,8 @@ export class Plane implements Pose {
   boosting = false
   /** The boost tank, 0 to 1. */
   charge = 0
-  /** How well it's tucked in behind another plane, 0 to 1. The race works this out. */
-  tow = 0
+  /** How deep it is in the rough air behind another plane: 0 to 1, or more behind an airliner. The race works this out. */
+  wash = 0
   /** How far outside the cones it is (m). */
   stray = 0
   /** A little higher or lower than the rest, so that wings pass over each other (m). */
@@ -92,7 +92,7 @@ export class Plane implements Pose {
   /** On the grid, or already flying. */
   reset(s: number, d: number, flying = false) {
     const p = this.track.beside(s, d)
-    Object.assign(this, { x: p.x, z: p.z, y: flying ? PLANE.high + this.perch : 0, yaw: p.yaw, way: p.yaw, v: flying ? this.top * PLANE.cruise : 0, grounded: !flying, steer: 0, throttle: 0, boosting: false, roll: 0, rollRate: 0, pitch: 0, vy: 0, px: 0, pz: 0, dizzy: 0, tow: 0, hit: 0, s: this.track.lap(s) })
+    Object.assign(this, { x: p.x, z: p.z, y: flying ? PLANE.high + this.perch : 0, yaw: p.yaw, way: p.yaw, v: flying ? this.top * PLANE.cruise : 0, grounded: !flying, steer: 0, throttle: 0, boosting: false, roll: 0, rollRate: 0, pitch: 0, vy: 0, px: 0, pz: 0, dizzy: 0, wash: 0, hit: 0, s: this.track.lap(s) })
     this.settle(); this.keep()
   }
   get top() { return PLANE.top * this.def.top * this.power }
@@ -134,7 +134,7 @@ export class Plane implements Pose {
     this.dizzy = Math.max(0, this.dizzy - dt)
     this.boosting = boost > 0 && this.charge > 0 && !spun
     if (this.boosting) { this.charge = Math.max(0, this.charge - dt / PLANE.boost.lasts); this.burned += dt }
-    const full = this.top * (this.boosting ? PLANE.boost.top : 1) * (1 + PLANE.tow.top * this.tow) * (this.stray > 1 ? PLANE.wind.top : 1)
+    const full = this.top * (this.boosting ? PLANE.boost.top : 1) * (1 - PLANE.wash.top * this.wash) * (this.stray > 1 ? PLANE.wind.top : 1)
     const aim = brake ? this.top * PLANE.slow : this.boosting ? full : full * (PLANE.cruise + (1 - PLANE.cruise) * throttle)
     if (this.v < aim) this.v = Math.min(aim, this.v + (PLANE.accel * def.accel * (0.55 + 0.45 * this.power) * 1.5 * Math.max(0.06, 1 - (this.v / (full * 1.03)) ** 2) + (this.boosting ? PLANE.boost.push * Math.max(0, 1 - this.v / full) * 2 : 0)) * dt)
     else this.v = Math.max(aim, this.v - (brake ? PLANE.brake : this.stray > 1 ? 17 : PLANE.coast) * dt)
@@ -142,6 +142,7 @@ export class Plane implements Pose {
     // It banks first, and that is what turns it.
     const rate = Math.min(PLANE.turn * def.corner, this.grip / Math.max(this.v, 8)), bank = Math.atan(steer * rate * this.v / G)
     this.rollRate += ((bank - this.roll) * 88 * def.agile - this.rollRate * 15.5 * Math.sqrt(def.agile)) * dt
+    this.rollRate += PLANE.wash.rock * this.wash * (Math.sin(this.s * 0.31) + Math.sin(this.s * 0.53)) * dt
     this.roll += this.rollRate * dt
     const turn = Math.tan(clamp(this.roll, -1.36, 1.36)) * G / Math.max(this.v, 8)
     this.yaw = wrap(this.yaw - clamp(turn, -rate * 1.1, rate * 1.1) * dt - (spun ? 7 * dt : 0))

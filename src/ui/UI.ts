@@ -65,7 +65,7 @@ export class UI {
           <div class="rivals" role="radiogroup" aria-label="Rivals"><b>Rivals</b>${MANNERS.map((m, i) => `<label class="pill"><input type="radio" name="manners" value="${i}"><span>${m.name}</span></label>`).join('')}</div>
           <button class="big to-garage"><span>Choose your plane</span> ${icons.right}</button>
         </div>
-        <p class="keys"><span><kbd>← → ↑ ↓</kbd> or <kbd>WASD</kbd> Fly</span><span><kbd>Space</kbd> Slow down</span><span><kbd>B</kbd> Boost</span><span><kbd>R</kbd> Reset</span></p>
+        <p class="keys"><span><kbd>← → ↑ ↓</kbd> or <kbd>WASD</kbd> Fly</span><span><kbd>Space</kbd> Slow down</span><span><kbd>B</kbd> Boost</span><span><kbd>H</kbd> Horn</span><span><kbd>R</kbd> Reset</span></p>
       </section>
       <section class="garage" aria-label="Hangar">
         <button class="back" aria-label="Back to the courses">${icons.left}</button>
@@ -232,7 +232,7 @@ export class UI {
     this.text('.place b', ordinal(race.place)); this.text('.lap', `Lap ${race.lap}/${race.laps}`)
     this.text('.time b', clock(race.player.finish || race.time)); this.text('.best', race.bestLap ? `Best ${clock(race.bestLap)}` : '')
     const g = this.$('.gauge')
-    g.style.setProperty('--charge', String(plane.charge)); g.classList.toggle('full', plane.charge >= 1); g.classList.toggle('on', plane.boosting); g.classList.toggle('filling', plane.tow > 0.3)
+    g.style.setProperty('--charge', String(plane.charge)); g.classList.toggle('full', plane.charge >= 1); g.classList.toggle('on', plane.boosting)
     const percent = String(Math.round(plane.charge * 10) * 10); if (g.ariaValueNow !== percent) g.ariaValueNow = percent
     race.racers.forEach((r, i) => this.dots[i].setAttribute('transform', `translate(${r.plane.x.toFixed(1)} ${r.plane.z.toFixed(1)})`))
   }

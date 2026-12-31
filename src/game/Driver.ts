@@ -38,11 +38,11 @@ export class Driver {
     if (plane.grounded) return { steer: 0, throttle: 1, brake: 0, boost: 0 }
     const want = line.offset[track.index(aim)]
     let limit = this.limits[track.index(plane.s + plane.v * 0.12)] * this.pace, shift = 0
-    // Pull out to pass a slower plane ahead, or sit behind it if there's no room.
+    // Pull out to pass a slower plane ahead and get out of its rough air, or sit behind it if there's no room.
     for (const o of others) {
       if (o === plane || o.grounded) continue
       const gap = track.gap(plane.s, o.s)
-      if (gap <= 0 || gap > 18 + Math.max(0, plane.v - o.v) * 1.6 || o.v > plane.v + 3) continue
+      if (gap <= 0 || gap > 30 + Math.max(0, plane.v - o.v) * 1.6 || o.v > plane.v + 3) continue
       if (Math.abs(o.d - (want + shift)) < WIDE + 0.6) {
         const side = o.d > 3 ? -1 : o.d < -3 ? 1 : plane.d >= o.d ? 1 : -1
         shift = clamp(o.d + side * (WIDE + 1.4), -half, half) - want

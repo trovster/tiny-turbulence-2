@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
 import { modules } from './harness.mjs'
 
-const { server, result: [{ COURSES }, { AWAY, chart, plan }, { Race, RIVALS, starsFor }, { PLANE, PLANES }] } = await modules(['game/Courses', 'game/Course', 'game/Race', 'game/Plane'])
+const { server, result: [{ COURSES }, { AWAY, chart, plan }, { Race, RIVALS, starsFor }, { PLANE, PLANES }, { Flock }] } = await modules(['game/Courses', 'game/Course', 'game/Race', 'game/Plane', 'game/Sheep'])
 after(() => server.close())
 const STEP = 1 / 120, FULL = { steer: 0, throttle: 1, brake: 0, boost: 0 }
 const run = (def, options) => { const race = new Race(chart(def), { auto: true, ...options }); let stuck = 0, low = 0; const recover = race.recover.bind(race); race.recover = r => { stuck++; recover(r) }; while (!race.racers.every(r => r.finish) && race.time < 200) { race.step(STEP); if (race.time > 12) low += race.racers.filter(r => r.plane.grounded).length } return { race, stuck, low } }
@@ -48,6 +48,25 @@ test('the wind outside the cones slows planes down and blows them back in', () =
   plane.reset(40, side, true); plane.v = PLANE.top
   for (let t = 0; t < 2.5; t += STEP) race.step(STEP, FULL)
   assert(plane.d < side - 9, `only blown back to ${plane.d.toFixed(0)} m`); assert(plane.v < PLANE.top * 0.92, `still doing ${plane.v.toFixed(0)}`)
+})
+test('the air right behind another plane slows you down, and beside it doesn’t', () => {
+  const fly = left => {
+    const race = new Race(chart(COURSES[0]), { manners: 0 }), [{ plane }, { plane: other }] = race.racers; race.racers.length = 2
+    while (race.countdown) race.step(STEP)
+    race.racers[1].driver.drive = () => FULL
+    plane.reset(60, 0, true); other.reset(78, left, true); plane.v = other.v = PLANE.top * 0.9; plane.charge = 0.2
+    for (let t = 0; t < 1.5; t += STEP) { other.v = PLANE.top * 0.9; race.step(STEP, FULL) }
+    return plane
+  }
+  const behind = fly(0), clean = fly(9)
+  assert(behind.wash > 0.5 && clean.wash < 0.1, `${behind.wash.toFixed(2)}, ${clean.wash.toFixed(2)}`); assert(behind.v < clean.v - 2, `${behind.v.toFixed(1)} and ${clean.v.toFixed(1)} m/s`); assert(behind.charge <= 0.2, 'it still fills the boost')
+})
+test('a horn scatters the sheep that hear it, inside their field, and they come back', () => {
+  const mid = { x: 0, z: 0 }, free = p => Math.abs(p.x) < 25 && Math.abs(p.z) < 25, spots = [0, 1, 2, 3, 4, 5].map(i => ({ x: Math.sin(i) * 5, z: Math.cos(i) * 5, yaw: i, mid, free }))
+  const { sheep } = new Flock(spots), flock = new Flock(spots), run = t => { for (; t > 0; t -= STEP) { flock.step(STEP); assert(flock.sheep.every(free), 'one got out') } }, moved = () => flock.sheep.map((s, i) => Math.hypot(s.x - sheep[i].x, s.z - sheep[i].z))
+  flock.honk({ x: 300, z: 0 }); run(1); assert(moved().every(d => !d), 'they heard it from miles away')
+  flock.honk({ x: 20, z: 10 }); run(2); assert(moved().every(d => d > 6), moved().map(d => d.toFixed(1)).join())
+  run(40); assert(moved().every(d => d < 2), 'still lost'); assert(flock.sheep.every(s => !s.v), 'still walking')
 })
 test('hitting a cone slows you down, missing one costs boost, and both are put back for the next race', () => {
   const course = plan(COURSES[0]), fly = (cone, back, d) => {
