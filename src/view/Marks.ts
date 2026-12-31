@@ -4,7 +4,6 @@ import type { Balloon, Cone, Course, Hazard } from '../game/Course'
 import type { HazardKind } from '../game/Courses'
 import { PLANE } from '../game/Plane'
 import { seeded } from '../game/Space'
-import type { Point } from '../game/Space'
 import type { Track } from '../game/Track'
 import { Birds, Funnel } from './Effects'
 import { CREAM, DARK, RED, STEEL, WOOD, YELLOW } from './Scenery'
@@ -47,16 +46,16 @@ class Cones {
   mood(glow: number) { this.paint.color.setRGB(1 + glow * 1.5, 1 + glow * 1.3, 1 + glow * 1.1); (this.smoke.material as MeshLambertMaterial).color.setScalar(1 + glow * 1.6) }
   /** How far it's leaning, and which way: a plane sets it swinging. */
   private lean(c: Cone, time: number) { const t = time - c.hit; return t < 5 ? 0.55 * Math.exp(-1.1 * t) * Math.cos(6 * t) * Math.min(1, t * 9) : 0 }
-  update(time: number, focus: Point) {
+  update(time: number) {
     this.sides.forEach((list, i) => {
       list.forEach((c, k) => { const a = this.lean(c, time) + Math.sin(time * 1.3 + c.x) * 0.012; this.meshes[i].setMatrixAt(k, m4.compose(p.set(c.x, 0, c.z), q.setFromAxisAngle(axis.set(c.dz || 1, 0, -c.dx).normalize(), a), s.setScalar(1))) })
       this.meshes[i].instanceMatrix.needsUpdate = true
     })
     this.cones.forEach((c, i) => {
-      const f = this.flow[i], near = Math.hypot(c.x - focus.x, c.z - focus.z) < 330
+      const f = this.flow[i]
       top.set(0, CONE.high, 0).applyAxisAngle(axis.set(c.dz || 1, 0, -c.dx).normalize(), this.lean(c, time))
       for (let k = 0; k < PER; k++) {
-        const age = near ? (time / LIFE + k / PER + i * 0.37) % 1 : 1, wave = Math.sin(age * 9 - time * 1.4 + i) * age * 1.8, r = (0.4 + 2.8 * Math.sqrt(age)) * Math.min(1, (1 - age) * 3.2)
+        const age = (time / LIFE + k / PER + i * 0.37) % 1, wave = Math.sin(age * 9 - time * 1.4 + i) * age * 1.8, r = (0.4 + 2.8 * Math.sqrt(age)) * Math.min(1, (1 - age) * 3.2)
         this.smoke.setMatrixAt(i * PER + k, m4.compose(p.set(c.x + top.x + f.x * age * 30 - f.z * wave, top.y + 0.6 + age * 5.5 + Math.sin(k * 2.4) * age, c.z + top.z + f.z * age * 30 + f.x * wave), q.setFromAxisAngle(UP, k), s.setScalar(Math.max(0.001, r))))
       }
     })
@@ -161,5 +160,5 @@ export class Marks {
   /** The hazards start again with every race. */
   meet(hazards: readonly Hazard[]) { this.crossings.forEach((c, i) => { c.hazard = hazards[i] }) }
   mood(glow: number) { this.cones.mood(glow); this.balloons.mood(glow); this.paint.color.setScalar(1 + glow * 1.5) }
-  update(time: number, focus: Point, at: number) { this.cones.update(time, focus); this.balloons.update(time); this.breeze.update(time, at); for (const c of this.crossings) c.update(time) }
+  update(time: number, at: number) { this.cones.update(time); this.balloons.update(time); this.breeze.update(time, at); for (const c of this.crossings) c.update(time) }
 }

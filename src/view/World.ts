@@ -189,7 +189,7 @@ export class World {
   }
   /** focus: what the camera is looking at, how far it can see, and how far round the course that is. */
   update(dt: number, time: number, focus: Point, reach: number, at: number) {
-    this.marks.update(time, focus, at); this.clouds.update(dt, this.wind); this.weather?.update(dt, this.wind, focus, reach)
+    this.marks.update(time, at); this.clouds.update(dt, this.wind); this.weather?.update(dt, this.wind, focus, reach)
     for (const g of this.sails) g.rotation.z += dt * (0.4 + Math.hypot(this.wind.x, this.wind.z) * 0.22)
     this.drifters.forEach((d, i) => { d.mesh.position.set(d.x + Math.sin(time * 0.13 + i) * 5, d.y + Math.sin(time * 0.4 + i * 2) * 1.4, d.z + Math.cos(time * 0.11 + i) * 5); d.mesh.rotation.y = i + time * 0.06 })
     const { crowd, people } = this
