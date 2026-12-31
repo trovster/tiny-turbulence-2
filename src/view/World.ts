@@ -4,11 +4,12 @@ import type { Course, Hazard } from '../game/Course'
 import { DEPTH, WIDTH } from '../game/Courses'
 import type { Spot } from '../game/Courses'
 import { grid } from '../game/Race'
-import { ahead, far, nearLine, noise } from '../game/Space'
+import { ahead, far, nearLine, noise, seeded } from '../game/Space'
 import type { Point, Pose } from '../game/Space'
 import { Clouds, dispose, pool, Weather, words } from './Effects'
 import type { Mood } from './Light'
 import { hotAir, LEFT, Marks, RIGHT } from './Marks'
+import { DEEP, follow, Glints, lay, MIDDLE, river as stream, SHALLOW } from './River'
 import { Flock } from '../game/Sheep'
 import { barn, church, CREAM, DARK, field, GLASS, hedge, house, Kit, mill, RED, ribbon, sails, sheep, STEEL, tree, WHITE, WOOD, YELLOW } from './Scenery'
 import { Batch, flat, Grid, shade, snow, snowy } from './Shapes'
@@ -35,6 +36,7 @@ export class World {
   private kit: Kit
   private water = new MeshLambertMaterial({ vertexColors: true })
   private paint = flat()
+  private glints: Glints[] = []
   private clouds: Clouds
   private weather?: Weather
   private wind: Point
@@ -78,10 +80,16 @@ export class World {
       }
     }
     // Water and lanes, with a bridge wherever they meet.
-    const blue = icy ? 0xa9c8e4 : 0x4f9fc0, pale = icy ? 0xc4dcf0 : 0x66b4cf
-    for (const l of lakes) { const loop = [...l, l[0]]; ribbon(over, icy ? 0xb8c4e0 : 0xd9c592, loop, 3.6, 0.03); wet.poly(blue, l.map(({ x, z }): Spot => [x, z]), { y: 0.05 }); for (let i = 0; i < l.length * 1.4; i++) { const a = l[Math.floor(rand() * l.length)], b = l[Math.floor(rand() * l.length)], t = rand(), p = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }; if (within(p, l) && nearLine(p, loop) > 5) wet.quad(pale, 4 + rand() * 7, 0.5, p.x, p.z, 0.07) } }
-    if (river.length) { ribbon(over, 0x7a9a4a, river, 6.6, 0.03); ribbon(wet, blue, river, 5, 0.05); ribbon(wet, pale, river, 2.5, 0.06) }
-    for (const l of roads) { ribbon(over, 0xb9a883, l, 2.6, 0.08); ribbon(over, 0x8d8a86, l, 2, 0.09) }
+    const flow = seeded(scene.seed + 82)
+    for (const l of lakes) {
+      const loop = [...l, l[0]], shore = follow(loop), area = l.reduce((n, p, i) => n + p.x * loop[i + 1].z - loop[i + 1].x * p.z, 0), inwards = Math.sign(-area), some = <T>(list: readonly T[]) => list[Math.floor(flow() * list.length)]
+      const spots = Array.from({ length: l.length * 6 }, () => { const a = some(l), b = some(l), t = flow(); return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, yaw: 1.1 + flow() * 0.4 } }).filter(p => within(p, l) && nearLine(p, loop) > 8)
+      ribbon(over, icy ? 0xb8c4e0 : 0xd9c592, loop, 3.6, 0.03); wet.poly(icy ? 0xa9c8e4 : DEEP, l.map(({ x, z }): Spot => [x, z]), { y: 0.05 })
+      if (icy) { for (const p of spots) wet.quad(0xc4dcf0, 4 + flow() * 7, 0.5, p.x, p.z, 0.07); continue } // frozen
+      lay(wet, MIDDLE, shore, inwards * 2, inwards * 12, 0.06, 3, flow); lay(wet, SHALLOW, shore, 0, inwards * 4.5, 0.07, 1.6, flow); this.glints.push(new Glints(spots, flow))
+    }
+    if (river.length) this.glints.push(stream(river, 5, { bank: over, water: wet, stones: kit.solid, room: p => roads.every(l => nearLine(p, l) > 4) && taken.every(([x, z, r]) => Math.hypot(x - p.x, z - p.z) > r), rand: flow }))
+    for (const l of roads) { ribbon(over, 0xb9a883, l, 2.6, 0.09); ribbon(over, 0x8d8a86, l, 2, 0.1) }
     const bridges: Point[] = []
     for (const l of roads) l.forEach((p, i) => {
       const b = l[i + 1]
@@ -120,7 +128,7 @@ export class World {
     if (def.light === 'storm' || icy) this.weather = new Weather(icy ? 'snow' : 'rain')
     this.wind = { morning: { x: 3, z: 1.4 }, sunset: { x: 1.6, z: -0.8 }, windy: { x: 8, z: 3 }, storm: { x: 7, z: -4 }, night: { x: 2, z: 1 }, snow: { x: -3, z: 2.4 } }[def.light]
     this.marks = new Marks(course, hazards)
-    this.root.add(...land.meshes(snowy(), false), over.mesh(snowy(), false), wet.mesh(this.water, false), kit.root(), ...this.sails, ...this.drifters.map(d => d.mesh), ...this.pools, this.clouds.mesh, this.marks.root)
+    this.root.add(...land.meshes(snowy(), false), over.mesh(snowy(), false), wet.mesh(this.water, false), ...this.glints.map(g => g.mesh), kit.root(), ...this.sails, ...this.drifters.map(d => d.mesh), ...this.pools, this.clouds.mesh, this.marks.root)
     if (this.weather) this.root.add(this.weather.mesh)
     // The name of the course, mown into the field beside the strip.
     const side = off(...spot(ahead(start, 20, 40))) > off(...spot(ahead(start, 20, -40))) ? 1 : -1, name = ahead(start, 58, side * 37), ry = start.yaw - Math.PI / 2
@@ -196,6 +204,7 @@ export class World {
   }
   /** focus: what the camera is looking at, how far it can see, and how far round the course that is. */
   update(dt: number, time: number, focus: Point, reach: number, at: number) {
+    for (const g of this.glints) g.update(time, focus, reach)
     this.marks.update(time, at); this.clouds.update(dt, this.wind); this.weather?.update(dt, this.wind, focus, reach)
     for (const g of this.sails) g.rotation.z += dt * (0.4 + Math.hypot(this.wind.x, this.wind.z) * 0.22)
     this.drifters.forEach((d, i) => { d.mesh.position.set(d.x + Math.sin(time * 0.13 + i) * 5, d.y + Math.sin(time * 0.4 + i * 2) * 1.4, d.z + Math.cos(time * 0.11 + i) * 5); d.mesh.rotation.y = i + time * 0.06 })
