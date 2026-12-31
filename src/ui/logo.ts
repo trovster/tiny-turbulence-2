@@ -50,7 +50,7 @@ export const TAGLINE = 'Wing it.'
 const lockup = (tagline: string) => `<svg class="logo-art" xmlns="http://www.w3.org/2000/svg" viewBox="-8 -106 1064 614" role="img" aria-label="Tiny Turbulence 2">
   <style>.halo *{fill:#fff!important;stroke:#fff!important;stroke-width:44px!important;stroke-linejoin:round}</style>
   <g transform="rotate(-3 500 250)">
-    <g class="halo">${SLABS}<path d="M506 120h60v90h-70z"/><g transform="translate(500 24)">${PLANE}</g><g transform="translate(886 204)">${CONE}</g></g>
+    <g class="halo">${SLABS}<path d="M506 120h60v90h-70z"/><g transform="translate(500 24)">${PLANE}</g><g transform="translate(886 204)">${CONE}</g><path stroke-linecap="round" d="M796 136 818 121"/></g>
     ${SLABS}
     <path fill="none" stroke="#fff6e4" stroke-width="10" stroke-dasharray="46 30" d="M56 392c70-22 110 18 180 0s90-28 160-4 110 14 170-4 100-14 160 4 130 14 200-6"/>
     <g ${FONT}>
@@ -62,6 +62,8 @@ const lockup = (tagline: string) => `<svg class="logo-art" xmlns="http://www.w3.
     <g transform="translate(806 196) rotate(5)">${NUMBER}</g>
     ${tagline}
   </g></svg>`
-export const LOGO = lockup(`<text x="500" y="480" text-anchor="middle" ${FONT} font-size="45" fill="#fff" stroke="${INK}" stroke-width="14" stroke-linejoin="round" paint-order="stroke">${TAGLINE}</text>`)
+/** The tagline, and again with a narrower outline: the wide one alone leaves see-through specks inside letters like o. */
+const outlined = (text: string) => text + text.replace('stroke-width="14"', 'stroke-width="7"')
+export const LOGO = lockup(outlined(`<text x="500" y="480" text-anchor="middle" ${FONT} font-size="45" fill="#fff" stroke="${INK}" stroke-width="14" stroke-linejoin="round" paint-order="stroke">${TAGLINE}</text>`))
 /** Without its tagline, for games.trovster.com. */
 export const LETTERING = lockup('')
