@@ -195,7 +195,7 @@ export class Game {
   /** The start lights, laps, the finish, and a word of advice. */
   private announce(dt: number) {
     const { race } = this, { player } = race, { plane } = player, touch = document.body.classList.contains('touch')
-    const lit = race.countdown > 0 ? Math.max(0, Math.min(3, Math.ceil((3.2 - race.countdown) / 0.9))) : -1
+    const lit = race.countdown > 0 ? Math.max(0, Math.min(3, Math.ceil(3 - race.countdown / 0.9))) : -1 // a light every 0.9 s, and go on the next beat
     if (lit !== this.lit) {
       if (lit > 0) this.sound?.play('ready')
       if (lit < 0) { this.sound?.play('go'); this.haptics.play(FEEL.go); this.ui.toast(touch ? 'Go! Hold ↑ to take off' : 'Go!') }
