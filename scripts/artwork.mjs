@@ -43,7 +43,7 @@ const SCENE = `(async () => {
   const { focus, camera } = g.view, f = Math.sin(p.yaw), h = Math.cos(p.yaw), x = p.x, z = p.z
   g.look = () => { focus.set(x - f * 6, 6, z - h * 6); g.view.reach = 60; camera.fov = 40; camera.updateProjectionMatrix(); const to = (on, right, y) => [x + f * on - h * right, y, z + h * on + f * right]; camera.position.set(...to(27, 21, 25)); camera.lookAt(...to(-11.5, -7.5, 13.5)) }
   g.look()
-  document.head.insertAdjacentHTML('beforeend', '<style>.setup, .keys, .tools, .hud, .touch-controls, .toast, .title::before { display: none !important } .title { --logo: 560px; --logo-left: 4vw; --logo-top: calc(50dvh - var(--logo) / 3 + 24px) }</style>')
+  document.head.insertAdjacentHTML('beforeend', '<style>.setup, .keys, .tools, .hud, .touch-controls, .toast { display: none !important } .title { --logo: 560px; --logo-left: 4vw; --logo-top: calc(50dvh - var(--logo) / 3 + 24px) }</style>')
   await new Promise(r => setTimeout(r, 120))
   g.renderer.setAnimationLoop(null); g.draw()
 })()`
